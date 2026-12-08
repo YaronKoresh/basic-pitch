@@ -86,9 +86,9 @@ def test_predict() -> None:
     expected_note_events = sorted(expected_note_events, key=lambda e: (e[0], e[2], e[1]))
     for expected, calculated in zip(expected_note_events, note_events):
         # the stored times come from before frame times followed the window positions, which moves them by
-        # less than a frame
+        # less than a frame, and the stored pitch bends from before they were located between contour bins
         for i in range(len(expected)):
-            atol = ANNOTATION_HOP if i < 2 else 1e-4
+            atol = ANNOTATION_HOP if i < 2 else 0.5 if i == 4 else 1e-4
             np.testing.assert_allclose(expected[i], cast(Any, calculated[i]), atol=atol, rtol=0)
 
 

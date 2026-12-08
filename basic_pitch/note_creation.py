@@ -162,7 +162,7 @@ def model_output_to_notes(
     melodia_peak_thresh: float = 0.5,
     note_peak_thresh: float = 0.4,
     suppress_harmonics: bool = True,
-) -> Tuple[pretty_midi.PrettyMIDI, List[Tuple[float, float, int, float, Optional[List[int]]]]]:
+) -> Tuple[pretty_midi.PrettyMIDI, List[Tuple[float, float, int, float, Optional[List[float]]]]]:
     """Convert model output to MIDI
 
     Args:
@@ -326,14 +326,39 @@ def midi_pitch_to_contour_bin(pitch_midi: int) -> float:
     return float(12.0 * CONTOURS_BINS_PER_SEMITONE * np.log2(pitch_hz / ANNOTATIONS_BASE_FREQUENCY))
 
 
+def _peak_offsets(activations: npt.NDArray[Any], peak_bins: npt.NDArray[Any]) -> npt.NDArray[Any]:
+    """Locate each row's peak between bins, by fitting a parabola through the peak bin and its two neighbours.
+
+    Args:
+        activations: Matrix (n_rows, n_bins).
+        peak_bins: Index of the peak bin of each row.
+
+    Returns:
+        The offset of each peak from its peak bin, between -0.5 and 0.5, or 0 for a peak on the edge or a flat peak.
+    """
+    offsets = np.zeros(len(peak_bins))
+    if activations.shape[1] < 3:
+        return offsets
+    rows = np.arange(len(peak_bins))
+    centre = np.clip(peak_bins, 1, activations.shape[1] - 2)
+    below, peak, above = (activations[rows, centre + shift] for shift in (-1, 0, 1))
+    curvature = below - 2 * peak + above
+    inner = (centre == peak_bins) & (curvature < 0)
+    offsets[inner] = 0.5 * (below[inner] - above[inner]) / curvature[inner]
+    return np.clip(offsets, -0.5, 0.5)
+
+
+PITCH_BEND_DECIMALS = 3
+
 MODEL_CONTOUR_BIN_OFFSET = 1  # the model's contour output peaks one bin above the bin of the sounding pitch
 
 
 def get_pitch_bends(
     contours: npt.NDArray[Any], note_events: List[Tuple[int, int, int, float]], n_bins_tolerance: int = 25
-) -> List[Tuple[int, int, int, float, Optional[List[int]]]]:
+) -> List[Tuple[int, int, int, float, Optional[List[float]]]]:
     """Given note events and contours, estimate pitch bends per note.
-    Pitch bends are represented as a sequence of evenly spaced midi pitch bend control units.
+    Pitch bends are represented as a sequence of evenly spaced pitch offsets in 1/3 semitones, with a fractional
+    part where the contour peaks between two bins.
     There is one pitch bend per frame of the note, so pitch bend i starts i / len(pitch_bends) of the way
     from the start to the end of the note.
 
@@ -364,13 +389,15 @@ def get_pitch_bends(
 
         # a frame with no contour activity near the note has no bend, instead of the first bin of the window
         peak_bins = np.where(pitch_bend_submatrix.max(axis=1) > 0, np.argmax(pitch_bend_submatrix, axis=1), pb_shift)
-        bends: Optional[List[int]] = list(peak_bins - pb_shift)  # this is in units of 1/3 semitones
+        bends: Optional[List[float]] = (
+            np.round(peak_bins + _peak_offsets(pitch_bend_submatrix, peak_bins) - pb_shift, PITCH_BEND_DECIMALS) + 0.0
+        ).tolist()  # this is in units of 1/3 semitones, and adding 0.0 turns -0.0 into 0.0
         note_events_with_pitch_bends.append((start_idx, end_idx, pitch_midi, amplitude, bends))
     return note_events_with_pitch_bends
 
 
 def note_events_to_midi(
-    note_events_with_pitch_bends: List[Tuple[float, float, int, float, Optional[List[int]]]],
+    note_events_with_pitch_bends: List[Tuple[float, float, int, float, Optional[List[float]]]],
     multiple_pitch_bends: bool = False,
     midi_tempo: float = 120,
 ) -> pretty_midi.PrettyMIDI:
@@ -475,7 +502,7 @@ def note_events_to_midi(
 
 
 def assign_pitch_bend_instruments(
-    note_events: List[Tuple[float, float, int, float, Optional[List[int]]]],
+    note_events: List[Tuple[float, float, int, float, Optional[List[float]]]],
 ) -> List[int]:
     """Choose an instrument for every note, so that notes sharing a MIDI channel do not sound at the same time.
 
@@ -507,8 +534,8 @@ def assign_pitch_bend_instruments(
 
 
 def drop_overlapping_pitch_bends(
-    note_events_with_pitch_bends: List[Tuple[float, float, int, float, Optional[List[int]]]],
-) -> List[Tuple[float, float, int, float, Optional[List[int]]]]:
+    note_events_with_pitch_bends: List[Tuple[float, float, int, float, Optional[List[float]]]],
+) -> List[Tuple[float, float, int, float, Optional[List[float]]]]:
     """Drop pitch bends from any notes that overlap in time with another note"""
     # the pitch bends are left out of the sort key, as a list cannot be compared with None
     note_events = sorted(note_events_with_pitch_bends, key=lambda note: note[:4])

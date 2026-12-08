@@ -53,7 +53,7 @@ from basic_pitch.note_creation import (
 
 def test_drop_overlapping_pitch_bends() -> None:
     # events are: (start, end, pitch, amplitude, pitch_bend)
-    note_events_with_pitch_bends = [
+    note_events_with_pitch_bends: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.0, 0.1, 60, 1.0, None),
         (2.0, 2.1, 62, 1.0, [0, 1, 2]),  # οverlaps w next
         (2.0, 2.1, 64, 1.0, [0, 1, 2]),  # overlaps w prev
@@ -127,7 +127,7 @@ def _bends(midi: pretty_midi.PrettyMIDI) -> List[Tuple[float, int]]:
 
 
 def test_note_events_to_midi_resets_pitch_bend_when_bent_note_ends() -> None:
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.0, 1.0, 60, 0.8, [3, 3, 3]),
         (1.5, 2.5, 64, 0.8, None),
         (3.0, 3.5, 67, 0.8, [0, 0]),
@@ -140,7 +140,7 @@ def test_note_events_to_midi_resets_pitch_bend_when_bent_note_ends() -> None:
 
 
 def test_note_events_to_midi_does_not_reset_between_back_to_back_bent_notes() -> None:
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.0, 1.0, 60, 0.8, [3, 3]),
         (1.0, 2.0, 62, 0.8, [-3, -3]),
     ]
@@ -151,7 +151,7 @@ def test_note_events_to_midi_does_not_reset_between_back_to_back_bent_notes() ->
 
 
 def test_note_events_to_midi_starts_each_pitch_bend_at_its_frame() -> None:
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [(0.0, 1.0, 60, 0.8, [1, 2, 3, 4])]
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [(0.0, 1.0, 60, 0.8, [1, 2, 3, 4])]
     bends = _bends(note_events_to_midi(events))
     assert [time for time, pitch in bends if pitch != 0] == pytest.approx([0.0, 0.25, 0.5, 0.75], abs=0.01)
     assert bends[-1][0] == pytest.approx(1.0, abs=0.01)
@@ -159,7 +159,7 @@ def test_note_events_to_midi_starts_each_pitch_bend_at_its_frame() -> None:
 
 
 def test_note_events_to_midi_resets_pitch_bend_per_instrument() -> None:
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.0, 1.0, 60, 0.8, [3, 3]),
         (0.0, 2.0, 64, 0.8, [3, 3]),
     ]
@@ -174,7 +174,7 @@ def test_note_events_to_midi_keeps_simultaneous_bent_notes_on_separate_channels_
     tmp_path: pathlib.Path,
 ) -> None:
     # 15 short notes fill every usable channel; the 16th pitch then sounds together with the 1st pitch
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.1 * i, 0.1 * i + 0.05, 40 + i, 0.8, [0, 0]) for i in range(15)
     ]
     events.append((10.0, 11.0, 40, 0.8, [6, 6, 6]))
@@ -197,7 +197,7 @@ def test_note_events_to_midi_keeps_simultaneous_bent_notes_on_separate_channels_
 def test_assign_pitch_bend_instruments_uses_at_most_15_instruments_and_never_overlaps_notes_in_one() -> None:
     rng = np.random.default_rng(3)
     starts = np.sort(rng.uniform(0, 30, size=200))
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (float(s), float(s + rng.uniform(0.05, 0.4)), int(rng.integers(21, 109)), 0.8, [1, 2]) for s in starts
     ]
     keys = assign_pitch_bend_instruments(events)
@@ -208,7 +208,7 @@ def test_assign_pitch_bend_instruments_uses_at_most_15_instruments_and_never_ove
 
 
 def test_assign_pitch_bend_instruments_gives_each_pitch_its_own_instrument_when_channels_suffice() -> None:
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.0, 1.0, 60, 0.8, [1]),
         (2.0, 3.0, 64, 0.8, [1]),
         (4.0, 5.0, 60, 0.8, [1]),
@@ -251,7 +251,7 @@ def test_get_inferred_onsets_still_adds_onset_where_frames_rise() -> None:
 def test_note_events_to_midi_emits_no_warnings_for_many_bent_notes() -> None:
     rng = np.random.default_rng(1)
     starts = np.sort(rng.uniform(0, 60, size=300))
-    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    events: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (float(s), float(s + rng.uniform(0.05, 0.3)), int(rng.integers(21, 109)), 0.8, [1, 2, 1]) for s in starts
     ]
     with warnings.catch_warnings():
@@ -489,8 +489,26 @@ def test_get_pitch_bends_has_no_bend_where_the_model_places_an_in_tune_pitch(pit
     assert event[4] == [0] * 8
 
 
+def test_get_pitch_bends_locates_a_contour_peak_between_two_bins() -> None:
+    contours = np.zeros((20, 264))
+    model_bin = 3 * (60 - 21) + 1
+    contours[2:10, model_bin - 1] = 0.5
+    contours[2:10, model_bin] = 1.0
+    contours[2:10, model_bin + 1] = 1.0
+    (event,) = get_pitch_bends(contours, [(2, 10, 60, 0.5)])
+    assert event[4] is not None
+    assert all(0.0 < bend < 1.0 for bend in event[4])
+
+
+def test_get_pitch_bends_keeps_a_peak_on_the_edge_of_the_window_on_its_bin() -> None:
+    contours = np.zeros((20, 264))
+    contours[2:10, 0] = 1.0
+    (event,) = get_pitch_bends(contours, [(2, 10, 21, 0.5)])
+    assert event[4] == [-1.0] * 8
+
+
 def test_note_events_to_midi_with_notes_tied_on_start_end_pitch_and_amplitude() -> None:
-    tied_notes: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
+    tied_notes: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
         (0.0, 1.0, 60, 0.5, [1, 2]),
         (0.0, 1.0, 60, 0.5, None),
     ]

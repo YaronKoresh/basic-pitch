@@ -510,7 +510,7 @@ def build_output_path(
 
 
 def save_note_events(
-    note_events: List[Tuple[float, float, int, float, Optional[List[int]]]],
+    note_events: List[Tuple[float, float, int, float, Optional[List[float]]]],
     save_path: Union[pathlib.Path, str],
 ) -> None:
     """Save note events to file
@@ -548,7 +548,7 @@ def predict(
 ) -> Tuple[
     Dict[str, npt.NDArray[Any]],
     pretty_midi.PrettyMIDI,
-    List[Tuple[float, float, int, float, Optional[List[int]]]],
+    List[Tuple[float, float, int, float, Optional[List[float]]]],
 ]:
     """Run a single prediction.
 
@@ -615,7 +615,7 @@ def predict(
                             float(end_time),
                             int(pitch),
                             float(amplitude),
-                            [int(b) for b in pitch_bends] if pitch_bends else None,
+                            [float(b) for b in pitch_bends] if pitch_bends else None,
                         )
                         for start_time, end_time, pitch, amplitude, pitch_bends in note_events
                     ],
