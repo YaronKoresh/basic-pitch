@@ -60,6 +60,7 @@ from basic_pitch.constants import (
     ANNOTATIONS_FPS,
     FFT_HOP,
     AUDIO_WINDOW_LENGTH,
+    N_OVERLAPPING_FRAMES,
 )
 from basic_pitch.commandline_printing import (
     generating_file_message,
@@ -211,7 +212,7 @@ DEFAULT_FRAME_THRESHOLD = 0.3
 DEFAULT_MINIMUM_NOTE_LENGTH_MS = 116.0
 DEFAULT_MIDI_TEMPO = 120
 DEFAULT_SONIFICATION_SAMPLERATE = 44100
-DEFAULT_OVERLAPPING_FRAMES = 30
+DEFAULT_OVERLAPPING_FRAMES = N_OVERLAPPING_FRAMES
 DEFAULT_MIDI_VELOCITY_SCALE = 127
 
 
@@ -584,7 +585,7 @@ def predict(
         print(f"Predicting MIDI for {audio_path}...")
 
         model_output = run_inference(audio_path, model_or_model_path, debug_file)
-        min_note_len = int(np.round(minimum_note_length / 1000 * (AUDIO_SAMPLE_RATE / FFT_HOP)))
+        min_note_len = int(np.ceil(np.round(minimum_note_length / 1000 * AUDIO_SAMPLE_RATE / FFT_HOP, 6)))
         midi_data, note_events = infer.model_output_to_notes(
             model_output,
             onset_thresh=onset_threshold,

@@ -28,7 +28,7 @@ import pretty_midi
 import pytest
 from scipy.io import wavfile
 
-from basic_pitch.constants import AUDIO_SAMPLE_RATE, FFT_HOP
+from basic_pitch.constants import ANNOT_N_FRAMES, AUDIO_N_SAMPLES, AUDIO_SAMPLE_RATE, FFT_HOP, N_OVERLAPPING_FRAMES
 from basic_pitch.inference import DEFAULT_MINIMUM_NOTE_LENGTH_MS
 
 from basic_pitch.note_creation import (
@@ -39,6 +39,7 @@ from basic_pitch.note_creation import (
     find_onset_peaks,
     get_inferred_onsets,
     get_pitch_bends,
+    model_frames_to_time,
     model_output_to_notes,
     note_events_to_midi,
     output_to_notes_polyphonic,
@@ -756,3 +757,24 @@ def test_model_output_to_notes_without_a_contour_array_gives_notes_without_pitch
     assert [event[4] for event in note_events] == [None]
     assert len(midi_data.instruments[0].notes) == 1
     assert midi_data.instruments[0].pitch_bends == []
+
+
+def test_model_frames_to_time_starts_each_window_at_its_audio_position() -> None:
+    frames_per_window = ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES
+    window_hop_s = (AUDIO_N_SAMPLES - N_OVERLAPPING_FRAMES * FFT_HOP) / AUDIO_SAMPLE_RATE
+    times = model_frames_to_time(5 * frames_per_window)
+    for window in range(5):
+        first = window * frames_per_window
+        assert times[first] == pytest.approx(window * window_hop_s)
+        steps = np.diff(times[first : first + frames_per_window])
+        assert np.allclose(steps, FFT_HOP / AUDIO_SAMPLE_RATE)
+
+
+def test_model_output_to_notes_drops_a_note_shorter_than_the_minimum_across_a_window_boundary() -> None:
+    boundary = ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES
+    output = _model_output(2 * boundary)
+    for pitch, start in ((40, 20), (50, boundary - 5)):
+        output["onset"][start, pitch] = 1.0
+        output["note"][start : start + 11, pitch] = 0.9
+    _, note_events = model_output_to_notes(output, onset_thresh=0.5, frame_thresh=0.3, min_note_len=11)
+    assert [event[2] for event in note_events] == [40 + 21]

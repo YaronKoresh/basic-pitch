@@ -48,6 +48,8 @@ ANNOT_N_FRAMES = ANNOTATIONS_FPS * AUDIO_WINDOW_LENGTH
 # AUDIO_N_SAMPLES is the number of samples in the (clipped) audio that we use as input to the models
 AUDIO_N_SAMPLES = AUDIO_SAMPLE_RATE * AUDIO_WINDOW_LENGTH - FFT_HOP
 
+N_OVERLAPPING_FRAMES = 30  # model output frames shared by consecutive audio windows at inference
+
 DATASET_SAMPLING_FREQUENCY = {
     "MAESTRO": 5,
     "GuitarSet": 2,

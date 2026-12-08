@@ -37,6 +37,7 @@ from basic_pitch.constants import (
     CONTOURS_BINS_PER_SEMITONE,
     FFT_HOP,
     N_FREQ_BINS_CONTOURS,
+    N_OVERLAPPING_FRAMES,
 )
 
 MIDI_OFFSET = 21
@@ -47,7 +48,6 @@ MAX_MIDI_PITCH_BEND_INSTRUMENTS = 15  # 16 MIDI channels, minus the percussion c
 
 DEFAULT_MIN_NOTE_LEN = 11
 ENERGY_TOLERANCE = 11
-MAGIC_ALIGNMENT_OFFSET = 0.0018
 MIDI_VELOCITY_SCALE = 127
 MIDI_MIN_PITCH = 0
 MIDI_MAX_PITCH = 127
@@ -176,7 +176,7 @@ def model_output_to_notes(
         onset_thresh: Minimum amplitude of an onset activation to be considered an onset.
         frame_thresh: Minimum amplitude of a frame activation for a note to remain "on".
         infer_onsets: If True, add additional onsets when there are large differences in frame amplitudes.
-        min_note_len: The minimum allowed note length in frames.
+        min_note_len: The minimum allowed note length, in frames of FFT_HOP samples.
         min_freq: Minimum allowed output frequency, in Hz. If None, all frequencies are used.
         max_freq: Maximum allowed output frequency, in Hz. If None, all frequencies are used.
         include_pitch_bends: If True, include pitch bends.
@@ -230,8 +230,12 @@ def model_output_to_notes(
         estimated_notes_with_pitch_bend = [(note[0], note[1], note[2], note[3], None) for note in estimated_notes]
 
     times_s = model_frames_to_time(frames.shape[0] + 1)
+    # frames that span a window boundary last less than their count suggests
+    min_note_len_s = max(min_note_len, 1) * FFT_HOP / AUDIO_SAMPLE_RATE - 1e-9
     estimated_notes_time_seconds = [
-        (times_s[note[0]], times_s[note[1]], note[2], note[3], note[4]) for note in estimated_notes_with_pitch_bend
+        (times_s[note[0]], times_s[note[1]], note[2], note[3], note[4])
+        for note in estimated_notes_with_pitch_bend
+        if times_s[note[1]] - times_s[note[0]] >= min_note_len_s
     ]
 
     return (
@@ -582,17 +586,23 @@ def constrain_frequency(
 
 
 def model_frames_to_time(n_frames: int) -> npt.NDArray[Any]:
-    original_times = librosa.core.frames_to_time(
-        np.arange(n_frames),
-        sr=AUDIO_SAMPLE_RATE,
-        hop_length=FFT_HOP,
-    )
-    window_numbers = np.floor(np.arange(n_frames) / ANNOT_N_FRAMES)
-    window_offset = (FFT_HOP / AUDIO_SAMPLE_RATE) * (
-        ANNOT_N_FRAMES - (AUDIO_N_SAMPLES / FFT_HOP)
-    ) + MAGIC_ALIGNMENT_OFFSET
-    times = original_times - (window_offset * window_numbers)
-    return np.asarray(times)
+    """Return the time, in seconds, of each frame of the model output stitched from overlapping windows.
+
+    Each audio window adds ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES frames to the output, but the windows advance by
+    fewer samples than those frames span, so the frames of every window start earlier than a fixed frame rate gives.
+
+    Args:
+        n_frames: Number of frames.
+
+    Returns:
+        Array of n_frames times in seconds.
+    """
+    frames_per_window = ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES
+    window_hop_samples = AUDIO_N_SAMPLES - N_OVERLAPPING_FRAMES * FFT_HOP
+    frame_idx = np.arange(n_frames)
+    window_numbers = frame_idx // frames_per_window
+    samples = frame_idx * FFT_HOP - window_numbers * (frames_per_window * FFT_HOP - window_hop_samples)
+    return np.asarray(samples / AUDIO_SAMPLE_RATE)
 
 
 HARMONIC_INTERVALS = (12, 19, 24)

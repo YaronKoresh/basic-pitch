@@ -77,12 +77,17 @@ def test_predict() -> None:
         np.testing.assert_allclose(expected_model_output[k], model_output[k], atol=1e-4, rtol=0)
 
     expected_note_events = np.load(RESOURCES_PATH / "vocadito_10" / "note_events.npz", allow_pickle=True)["arr_0"]
+    # the stored note at 8.11 s spans a window boundary, so it lasts less than the minimum note length
+    expected_note_events = [e for e in expected_note_events if not (e[2] == 46 and abs(e[0] - 8.109) < 0.01)]
     assert len(expected_note_events) == len(note_events)
     # the stored events come from before note events were sorted by start time
     expected_note_events = sorted(expected_note_events, key=lambda e: (e[0], e[2], e[1]))
     for expected, calculated in zip(expected_note_events, note_events):
+        # the stored times come from before frame times followed the window positions, which moves them by
+        # less than a frame
         for i in range(len(expected)):
-            np.testing.assert_allclose(expected[i], cast(Any, calculated[i]), atol=1e-4, rtol=0)
+            atol = ANNOTATION_HOP if i < 2 else 1e-4
+            np.testing.assert_allclose(expected[i], cast(Any, calculated[i]), atol=atol, rtol=0)
 
 
 def test_predict_with_saves() -> None:
@@ -255,7 +260,7 @@ def test_predict_frame_threshold() -> None:
 
 def test_predict_min_note_length() -> None:
     test_audio_path = RESOURCES_PATH / "vocadito_10.wav"
-    for minimum_note_length in [10, 100, 1000]:
+    for minimum_note_length in [10, 100, 116, 1000]:
         _, _, note_events = inference.predict(
             test_audio_path,
             ICASSP_2022_MODEL_PATH,
