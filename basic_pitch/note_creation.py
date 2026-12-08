@@ -334,8 +334,8 @@ def get_pitch_bends(
 ) -> List[Tuple[int, int, int, float, Optional[List[int]]]]:
     """Given note events and contours, estimate pitch bends per note.
     Pitch bends are represented as a sequence of evenly spaced midi pitch bend control units.
-    The time stamps of each pitch bend can be inferred by computing an evenly spaced grid between
-    the start and end times of each note event.
+    There is one pitch bend per frame of the note, so pitch bend i starts i / len(pitch_bends) of the way
+    from the start to the end of the note.
 
     Args:
         contours: Matrix of estimated pitch contours
@@ -447,7 +447,7 @@ def note_events_to_midi(
         instrument.notes.append(note)
         if not pitch_bend:
             continue
-        pitch_bend_times = np.linspace(start_time, end_time, len(pitch_bend))
+        pitch_bend_times = np.linspace(start_time, end_time, len(pitch_bend), endpoint=False)
         pitch_bend_midi_ticks = np.round(np.array(pitch_bend) * PITCH_BEND_SCALE / CONTOURS_BINS_PER_SEMITONE).astype(
             int
         )

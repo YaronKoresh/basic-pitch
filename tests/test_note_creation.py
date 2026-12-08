@@ -150,6 +150,14 @@ def test_note_events_to_midi_does_not_reset_between_back_to_back_bent_notes() ->
     assert bends[-1][0] == pytest.approx(2.0, abs=0.01)
 
 
+def test_note_events_to_midi_starts_each_pitch_bend_at_its_frame() -> None:
+    events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [(0.0, 1.0, 60, 0.8, [1, 2, 3, 4])]
+    bends = _bends(note_events_to_midi(events))
+    assert [time for time, pitch in bends if pitch != 0] == pytest.approx([0.0, 0.25, 0.5, 0.75], abs=0.01)
+    assert bends[-1][0] == pytest.approx(1.0, abs=0.01)
+    assert bends[-1][1] == 0
+
+
 def test_note_events_to_midi_resets_pitch_bend_per_instrument() -> None:
     events: List[Tuple[float, float, int, float, Optional[List[int]]]] = [
         (0.0, 1.0, 60, 0.8, [3, 3]),
