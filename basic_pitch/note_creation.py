@@ -629,6 +629,11 @@ def get_inferred_onsets(onsets: npt.NDArray[Any], frames: npt.NDArray[Any], n_di
     frame_diff = np.min(diffs, axis=0)
     frame_diff[frame_diff < 0] = 0
     frame_diff[:n_diff, :] = 0
+    # the frames are stitched from windows that the model sees separately, so a jump where one window gives way to the
+    # next is no onset
+    frames_per_window = ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES
+    for offset in range(n_diff):
+        frame_diff[frames_per_window + offset :: frames_per_window, :] = 0
     max_frame_diff = np.max(frame_diff)
     if max_frame_diff <= 0:  # no change in the frames, so there is nothing to infer
         return onsets

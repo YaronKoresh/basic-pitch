@@ -240,6 +240,19 @@ def test_output_to_notes_polyphonic_without_frames_returns_no_notes() -> None:
     assert notes == []
 
 
+
+def test_get_inferred_onsets_ignores_a_jump_where_one_window_gives_way_to_the_next() -> None:
+    boundary = ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES
+    frames = np.zeros((2 * boundary, 88))
+    frames[10:, 40] = 0.4
+    frames[boundary:, 40] = 0.8
+    frames[boundary - 30 :, 50] = 0.8
+    onsets = np.zeros_like(frames)
+    onsets[0, 0] = 1.0
+    result = get_inferred_onsets(onsets, frames)
+    assert result[boundary, 40] == 0
+    assert result[boundary - 30, 50] > 0
+
 def test_get_inferred_onsets_still_adds_onset_where_frames_rise() -> None:
     onsets = np.zeros((50, 88))
     frames = np.zeros((50, 88))
