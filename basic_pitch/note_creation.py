@@ -326,6 +326,9 @@ def midi_pitch_to_contour_bin(pitch_midi: int) -> float:
     return float(12.0 * CONTOURS_BINS_PER_SEMITONE * np.log2(pitch_hz / ANNOTATIONS_BASE_FREQUENCY))
 
 
+MODEL_CONTOUR_BIN_OFFSET = 1  # the model's contour output peaks one bin above the bin of the sounding pitch
+
+
 def get_pitch_bends(
     contours: npt.NDArray[Any], note_events: List[Tuple[int, int, int, float]], n_bins_tolerance: int = 25
 ) -> List[Tuple[int, int, int, float, Optional[List[int]]]]:
@@ -357,7 +360,7 @@ def get_pitch_bends(
                 - np.max([0, freq_idx - (N_FREQ_BINS_CONTOURS - n_bins_tolerance - 1)])
             ]
         )
-        pb_shift = n_bins_tolerance - np.max([0, n_bins_tolerance - freq_idx])
+        pb_shift = n_bins_tolerance - np.max([0, n_bins_tolerance - freq_idx]) + MODEL_CONTOUR_BIN_OFFSET
 
         # a frame with no contour activity near the note has no bend, instead of the first bin of the window
         peak_bins = np.where(pitch_bend_submatrix.max(axis=1) > 0, np.argmax(pitch_bend_submatrix, axis=1), pb_shift)

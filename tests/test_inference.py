@@ -52,6 +52,8 @@ def test_predict() -> None:
         test_audio_path,
         inference.Model(ICASSP_2022_MODEL_PATH),
     )
+    # the stored pitch bends come from before the contour bin offset of the model was corrected
+    note_events = [(s, e, p, a, [b + 1 for b in bends] if bends else bends) for s, e, p, a, bends in note_events]
     assert set(model_output.keys()) == set(["note", "onset", "contour"])
     assert model_output["note"].shape == model_output["onset"].shape
     assert isinstance(midi_data, pretty_midi.PrettyMIDI)

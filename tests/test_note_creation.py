@@ -468,9 +468,17 @@ def test_get_pitch_bends_without_contour_activity_has_no_bend(pitch: int) -> Non
 def test_get_pitch_bends_follows_contour_peak() -> None:
     contours = np.zeros((20, 264))
     centre = int(np.round(12.0 * 3 * np.log2(librosa.midi_to_hz(60) / librosa.midi_to_hz(21))))
-    contours[2:10, centre + 3] = 1.0
+    contours[2:10, centre + 1 + 3] = 1.0
     (event,) = get_pitch_bends(contours, [(2, 10, 60, 0.5)])
     assert event[4] == [3] * 8
+
+
+@pytest.mark.parametrize("pitch", [21, 60, 108])
+def test_get_pitch_bends_has_no_bend_where_the_model_places_an_in_tune_pitch(pitch: int) -> None:
+    contours = np.zeros((20, 264))
+    contours[2:10, 3 * (pitch - 21) + 1] = 1.0
+    (event,) = get_pitch_bends(contours, [(2, 10, pitch, 0.5)])
+    assert event[4] == [0] * 8
 
 
 def test_note_events_to_midi_with_notes_tied_on_start_end_pitch_and_amplitude() -> None:
