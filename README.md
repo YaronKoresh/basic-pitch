@@ -97,6 +97,7 @@ Optionally, you may append any of the following flags to your prediction command
 - `--save-note-events` to additionally save the predicted note events as a CSV file. Each row holds `start_time_s`, `end_time_s`, `pitch_midi`, `velocity` and `pitch_bend`; the pitch bend values of a note are separated by spaces in the single `pitch_bend` column.
 - `--no-save-midi` to skip the MIDI file, e.g. when you only want the note events or the model outputs.
 - `--keep-harmonics` to keep the weaker notes that sound an octave (or 19 or 24 semitones) above a note starting at the same time. By default these overtones are dropped.
+- `--velocity-from-model` to set note velocities from the model's note activation. By default a note's velocity follows its loudness in the audio, relative to the loudest note.
 
 If you want to use a non-default model type (e.g., use CoreML instead of TF), use the `--model-serialization` argument. The CLI will change the loaded model to the type you prefer.
 

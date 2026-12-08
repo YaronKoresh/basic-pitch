@@ -174,3 +174,26 @@ def test_debug_file_with_several_audio_files_exits_with_usage_error(
         assert not debug_file.exists()
     assert exit_info.value.code == 2
     assert "debug data of one audio file" in capsys.readouterr().err
+
+
+def capture_velocity_from_audio(monkeypatch: pytest.MonkeyPatch, *args: str) -> bool:
+    from basic_pitch import inference
+
+    captured = {}
+
+    def fake_predict_and_save(*args, **kwargs):  # type: ignore
+        captured["velocity_from_audio"] = args[-1]
+
+    monkeypatch.setattr(predict, "Model", lambda path: object())
+    monkeypatch.setattr(inference, "predict_and_save", fake_predict_and_save)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        run_main(monkeypatch, tmpdir, str(RESOURCES_PATH / "vocadito_10.wav"), *args)
+    return bool(captured["velocity_from_audio"])
+
+
+def test_velocities_follow_the_audio_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert capture_velocity_from_audio(monkeypatch) is True
+
+
+def test_velocity_from_model_flag_uses_the_model_activation(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert capture_velocity_from_audio(monkeypatch, "--velocity-from-model") is False

@@ -147,6 +147,12 @@ def main() -> None:
         action="store_true",
         help="Keep weaker notes that sound an octave (or 19 or 24 semitones) above a note starting at the same time.",
     )
+    parser.add_argument(
+        "--velocity-from-model",
+        default=False,
+        action="store_true",
+        help="Set note velocities from the model's note activation instead of the loudness of the notes in the audio.",
+    )
     args = parser.parse_args()
 
     from basic_pitch.note_creation import (
@@ -227,6 +233,7 @@ def main() -> None:
             args.sonification_samplerate,
             args.midi_tempo,
             not args.keep_harmonics,
+            not args.velocity_from_model,
         )
         print("\n✨ Done ✨\n")
     except IOError as ioe:

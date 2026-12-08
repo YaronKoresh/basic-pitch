@@ -51,6 +51,7 @@ def test_predict() -> None:
     model_output, midi_data, note_events = inference.predict(
         test_audio_path,
         inference.Model(ICASSP_2022_MODEL_PATH),
+        velocity_from_audio=False,
     )
     # the stored pitch bends come from before the contour bin offset of the model was corrected
     note_events = [(s, e, p, a, [b + 1 for b in bends] if bends else bends) for s, e, p, a, bends in note_events]

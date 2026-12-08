@@ -147,6 +147,54 @@ def verify_model_output(output: Dict[str, npt.NDArray[Any]]) -> None:
         raise ValueError(f"The model output arrays must have the same number of time steps, got {n_times}.")
 
 
+VELOCITY_DYNAMIC_RANGE_DB = 40.0  # a note this much quieter than the loudest note gets the lowest velocity
+NOTE_ATTACK_S = 0.2  # the loudness of a note is measured over its first part only
+
+
+def note_amplitudes_from_audio(
+    audio: npt.NDArray[Any], note_events: List[Tuple[float, float, int, float, Optional[List[float]]]]
+) -> List[float]:
+    """Measure how loud each note is in the audio, relative to the loudest note.
+
+    The loudness of a note is the median constant-Q magnitude at its pitch during its attack, which a louder note
+    of the same pitch ringing into its start barely changes. The loudest note gets
+    amplitude 1, and the amplitude falls linearly with the level in dB, down to 1/127 for a note
+    VELOCITY_DYNAMIC_RANGE_DB or more below the loudest one.
+
+    Args:
+        audio: Mono audio at AUDIO_SAMPLE_RATE.
+        note_events: Note event tuples (start_time_seconds, end_time_seconds, pitch_midi, amplitude, pitch_bends).
+
+    Returns:
+        The amplitude of each note, between 1/127 and 1, in the order of note_events.
+    """
+    if not note_events:
+        return []
+    audio = np.asarray(audio, dtype=np.float32)
+    # the lowest octaves are computed on downsampled audio, which needs some length; zeros at the end move no note
+    audio = np.pad(audio, (0, max(0, AUDIO_N_SAMPLES - len(audio))))
+    magnitudes = np.abs(
+        librosa.cqt(
+            audio,
+            sr=AUDIO_SAMPLE_RATE,
+            hop_length=FFT_HOP,
+            fmin=ANNOTATIONS_BASE_FREQUENCY,
+            n_bins=ANNOTATIONS_N_SEMITONES,
+            bins_per_octave=12,
+        )
+    )
+    levels_db = []
+    for start_time, end_time, pitch, *_ in note_events:
+        first = int(np.floor(start_time * AUDIO_SAMPLE_RATE / FFT_HOP))
+        last = int(np.ceil(min(end_time, start_time + NOTE_ATTACK_S) * AUDIO_SAMPLE_RATE / FFT_HOP))
+        attack = magnitudes[int(np.clip(pitch - MIDI_OFFSET, 0, ANNOTATIONS_N_SEMITONES - 1)), first : last + 1]
+        level = float(np.median(attack)) if attack.size else 0.0
+        levels_db.append(20 * np.log10(max(level, 1e-10)))
+    relative_db = np.array(levels_db) - max(levels_db)
+    amplitudes = np.clip(1 + relative_db / VELOCITY_DYNAMIC_RANGE_DB, 1 / MIDI_VELOCITY_SCALE, 1)
+    return [float(a) for a in amplitudes]
+
+
 def model_output_to_notes(
     output: Dict[str, npt.NDArray[Any]],
     onset_thresh: float,
@@ -162,6 +210,7 @@ def model_output_to_notes(
     melodia_peak_thresh: float = 0.5,
     note_peak_thresh: float = 0.4,
     suppress_harmonics: bool = True,
+    audio: Optional[npt.NDArray[Any]] = None,
 ) -> Tuple[pretty_midi.PrettyMIDI, List[Tuple[float, float, int, float, Optional[List[float]]]]]:
     """Convert model output to MIDI
 
@@ -187,6 +236,8 @@ def model_output_to_notes(
             is kept only if its frame activation reaches this value.
         note_peak_thresh: A note is dropped if its frame activation never reaches this value. Use 0 to keep every note.
         suppress_harmonics: Drop weaker notes that sound 12, 19 or 24 semitones above a note starting at the same time.
+        audio: The mono audio at AUDIO_SAMPLE_RATE that the output was computed from. When given, the amplitude of
+            each note follows its loudness in the audio, instead of the model's frame activation.
 
     Returns:
         midi : pretty_midi.PrettyMIDI object
@@ -237,6 +288,14 @@ def model_output_to_notes(
         for note in estimated_notes_with_pitch_bend
         if times_s[note[1]] - times_s[note[0]] >= min_note_len_s
     ]
+
+    if audio is not None:
+        estimated_notes_time_seconds = [
+            (note[0], note[1], note[2], amplitude, note[4])
+            for note, amplitude in zip(
+                estimated_notes_time_seconds, note_amplitudes_from_audio(audio, estimated_notes_time_seconds)
+            )
+        ]
 
     return (
         note_events_to_midi(estimated_notes_time_seconds, multiple_pitch_bends, midi_tempo),

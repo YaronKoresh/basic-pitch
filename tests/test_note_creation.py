@@ -41,6 +41,7 @@ from basic_pitch.note_creation import (
     get_pitch_bends,
     model_frames_to_time,
     model_output_to_notes,
+    note_amplitudes_from_audio,
     note_events_to_midi,
     output_to_notes_polyphonic,
     sonify_midi,
@@ -812,3 +813,38 @@ def test_model_output_to_notes_drops_a_note_shorter_than_the_minimum_across_a_wi
         output["note"][start : start + 11, pitch] = 0.9
     _, note_events = model_output_to_notes(output, onset_thresh=0.5, frame_thresh=0.3, min_note_len=11)
     assert [event[2] for event in note_events] == [40 + 21]
+
+
+def _tones(levels: List[float], pitch: int = 69) -> npt.NDArray[np.float32]:
+    t = np.arange(int(0.5 * AUDIO_SAMPLE_RATE)) / AUDIO_SAMPLE_RATE
+    tone = np.sin(2 * np.pi * librosa.midi_to_hz(pitch) * t)
+    return np.concatenate([level * tone for level in levels]).astype(np.float32)
+
+
+def test_note_amplitudes_from_audio_follow_the_loudness_of_each_note() -> None:
+    audio = _tones([0.5, 0.05, 0.005])
+    notes: List[Tuple[float, float, int, float, Optional[List[float]]]] = [
+        (0.0, 0.4, 69, 0.2, None),
+        (0.5, 0.9, 69, 0.9, None),
+        (1.0, 1.4, 69, 0.9, None),
+    ]
+    amplitudes = note_amplitudes_from_audio(audio, notes)
+    assert amplitudes[0] == 1.0
+    assert amplitudes[1] == pytest.approx(0.5, abs=0.05)
+    assert amplitudes[2] == pytest.approx(1 / 127)
+
+
+def test_note_amplitudes_from_audio_of_no_notes_or_short_audio() -> None:
+    assert note_amplitudes_from_audio(_tones([0.5]), []) == []
+    assert note_amplitudes_from_audio(_tones([0.5])[:300], [(0.0, 0.01, 69, 0.5, None)]) == [1.0]
+
+
+def test_model_output_to_notes_with_audio_sets_velocities_from_loudness() -> None:
+    output = _model_output(90)
+    for start in (0, 43):
+        output["onset"][start + 1, 48] = 1.0
+        output["note"][start + 1 : start + 40, 48] = 0.9
+    audio = _tones([0.5, 0.05])
+    midi_data, note_events = model_output_to_notes(output, onset_thresh=0.5, frame_thresh=0.3, audio=audio)
+    assert [round(event[3], 1) for event in note_events] == [1.0, 0.5]
+    assert [note.velocity for note in midi_data.instruments[0].notes] == [127, 64]

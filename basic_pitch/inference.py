@@ -545,6 +545,7 @@ def predict(
     debug_file: Optional[pathlib.Path] = None,
     midi_tempo: float = DEFAULT_MIDI_TEMPO,
     suppress_harmonics: bool = True,
+    velocity_from_audio: bool = True,
 ) -> Tuple[
     Dict[str, npt.NDArray[Any]],
     pretty_midi.PrettyMIDI,
@@ -565,6 +566,8 @@ def predict(
         debug_file: An optional path to output debug data to. Useful for testing/verification.
         midi_tempo: The tempo of the MIDI file.
         suppress_harmonics: Drop weaker notes that sound 12, 19 or 24 semitones above a note starting at the same time.
+        velocity_from_audio: If True, note velocities follow the loudness of the notes in the audio. If False, they
+            follow the model's frame activation.
     Returns:
         The model output, midi data and note events from a single prediction
     """
@@ -597,6 +600,7 @@ def predict(
             melodia_trick=melodia_trick,
             midi_tempo=midi_tempo,
             suppress_harmonics=suppress_harmonics,
+            audio=load_audio(audio_path) if velocity_from_audio else None,
         )
 
     if debug_file:
@@ -645,6 +649,7 @@ def predict_and_save(
     sonification_samplerate: int = DEFAULT_SONIFICATION_SAMPLERATE,
     midi_tempo: float = DEFAULT_MIDI_TEMPO,
     suppress_harmonics: bool = True,
+    velocity_from_audio: bool = True,
 ) -> None:
     """Make a prediction and save the results to file.
 
@@ -667,6 +672,8 @@ def predict_and_save(
         sonification_samplerate: Sample rate for rendering audio from MIDI.
         midi_tempo: The tempo of the MIDI file.
         suppress_harmonics: Drop weaker notes that sound 12, 19 or 24 semitones above a note starting at the same time.
+        velocity_from_audio: If True, note velocities follow the loudness of the notes in the audio. If False, they
+            follow the model's frame activation.
     """
     if isinstance(audio_path_list, (str, os.PathLike)):
         # a single path is a list of one path, not a list of its characters
@@ -731,6 +738,7 @@ def predict_and_save(
                 debug_file,
                 midi_tempo,
                 suppress_harmonics,
+                velocity_from_audio,
             )
         except Exception as e:
             # an audio file that cannot be decoded must not stop the files after it
