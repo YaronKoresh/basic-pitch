@@ -197,3 +197,18 @@ def test_velocities_follow_the_audio_by_default(monkeypatch: pytest.MonkeyPatch)
 
 def test_velocity_from_model_flag_uses_the_model_activation(monkeypatch: pytest.MonkeyPatch) -> None:
     assert capture_velocity_from_audio(monkeypatch, "--velocity-from-model") is False
+
+
+def test_default_onset_threshold_matches_the_python_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    from basic_pitch import inference
+
+    captured = {}
+
+    def fake_predict_and_save(*args, **kwargs):  # type: ignore
+        captured["onset_threshold"] = args[7]
+
+    monkeypatch.setattr(predict, "Model", lambda path: object())
+    monkeypatch.setattr(inference, "predict_and_save", fake_predict_and_save)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        run_main(monkeypatch, tmpdir, str(RESOURCES_PATH / "vocadito_10.wav"))
+    assert captured["onset_threshold"] == inference.DEFAULT_ONSET_THRESHOLD == 0.6

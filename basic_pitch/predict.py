@@ -85,7 +85,7 @@ def main() -> None:
     parser.add_argument(
         "--onset-threshold",
         type=float,
-        default=0.5,
+        default=0.6,
         help="The minimum likelihood for an onset to occur, between 0 and 1.",
     )
     parser.add_argument(
