@@ -51,6 +51,7 @@ def test_predict() -> None:
     model_output, midi_data, note_events = inference.predict(
         test_audio_path,
         inference.Model(ICASSP_2022_MODEL_PATH),
+        minimum_note_length=116,  # the minimum note length the stored events were computed with
         velocity_from_audio=False,
     )
     # the stored pitch bends come from before the contour bin offset of the model was corrected

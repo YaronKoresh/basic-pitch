@@ -46,7 +46,7 @@ N_PITCH_BEND_TICKS = 8192
 MAX_FREQ_IDX = 87
 MAX_MIDI_PITCH_BEND_INSTRUMENTS = 15  # 16 MIDI channels, minus the percussion channel
 
-DEFAULT_MIN_NOTE_LEN = 11
+DEFAULT_MIN_NOTE_LEN = 8
 ENERGY_TOLERANCE = 11
 MIDI_VELOCITY_SCALE = 127
 MIDI_MIN_PITCH = 0
@@ -200,7 +200,7 @@ def model_output_to_notes(
     onset_thresh: float,
     frame_thresh: float,
     infer_onsets: bool = True,
-    min_note_len: int = 11,
+    min_note_len: int = DEFAULT_MIN_NOTE_LEN,
     min_freq: Optional[float] = None,
     max_freq: Optional[float] = None,
     include_pitch_bends: bool = True,

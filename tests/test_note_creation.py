@@ -240,7 +240,6 @@ def test_output_to_notes_polyphonic_without_frames_returns_no_notes() -> None:
     assert notes == []
 
 
-
 def test_get_inferred_onsets_ignores_a_jump_where_one_window_gives_way_to_the_next() -> None:
     boundary = ANNOT_N_FRAMES - N_OVERLAPPING_FRAMES
     frames = np.zeros((2 * boundary, 88))
@@ -252,6 +251,7 @@ def test_get_inferred_onsets_ignores_a_jump_where_one_window_gives_way_to_the_ne
     result = get_inferred_onsets(onsets, frames)
     assert result[boundary, 40] == 0
     assert result[boundary - 30, 50] > 0
+
 
 def test_get_inferred_onsets_still_adds_onset_where_frames_rise() -> None:
     onsets = np.zeros((50, 88))
@@ -861,3 +861,11 @@ def test_model_output_to_notes_with_audio_sets_velocities_from_loudness() -> Non
     midi_data, note_events = model_output_to_notes(output, onset_thresh=0.5, frame_thresh=0.3, audio=audio)
     assert [round(event[3], 1) for event in note_events] == [1.0, 0.5]
     assert [note.velocity for note in midi_data.instruments[0].notes] == [127, 64]
+
+
+def test_model_output_to_notes_keeps_an_eight_frame_note_by_default() -> None:
+    output = _model_output(40)
+    output["onset"][5, 40] = 1.0
+    output["note"][5:13, 40] = 0.9
+    _, note_events = model_output_to_notes(output, onset_thresh=0.5, frame_thresh=0.3)
+    assert [event[2] for event in note_events] == [40 + 21]
